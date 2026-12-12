@@ -1,0 +1,17 @@
+# Model client (works with OpenAI, Azure OpenAI / Foundry v1 endpoint, and Ollama)
+openai>=1.60
+python-dotenv>=1.0
+
+# OpenTelemetry core + OTLP exporter (local backend, e.g. Phoenix)
+opentelemetry-sdk>=1.30
+opentelemetry-exporter-otlp-proto-http>=1.30
+
+# Auto-instrumentation of OpenAI SDK calls using GenAI semantic conventions
+opentelemetry-instrumentation-openai-v2
+
+# Azure Monitor / Application Insights exporter (used when TRACE_BACKEND=azure)
+azure-monitor-opentelemetry
+
+# Evaluation (runs locally; can optionally log results to a Foundry project)
+azure-ai-evaluation
+azure-identity

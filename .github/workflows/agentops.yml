@@ -1,0 +1,76 @@
+name: AgentOps
+
+# Runs on every push / pull request, and on demand from the Actions tab.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      question:
+        description: "Question to ask the agent"
+        default: "What's the weather in Tokyo?"
+  # Uncomment for a nightly eval run (time is UTC; 18:00 UTC = 03:00 JST)
+  # schedule:
+  #   - cron: "0 18 * * *"
+
+jobs:
+  # 1) Always runs. Offline fake model, traces printed to the log. Needs no secrets.
+  smoke-test:
+    runs-on: ubuntu-latest
+    env:
+      MODEL_PROVIDER: mock
+      TRACE_BACKEND: console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run agent (weather)
+        run: python run_agent.py "What's the weather in Tokyo?"
+      - name: Run agent (math)
+        run: python run_agent.py "What is 12 * (3 + 4)?"
+
+  # 2) Runs only after you add a real model in repo Settings → Secrets and variables → Actions.
+  #    Uses a real model, sends traces to Azure if the connection string is set, and runs evals.
+  real-model:
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    if: vars.MODEL_PROVIDER != '' && vars.MODEL_PROVIDER != 'mock'
+    env:
+      MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER }}          # openai or azure
+      MODEL_NAME: ${{ vars.MODEL_NAME }}                  # model / deployment name
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+      AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}
+      SERVICE_NAME: agentops-starter-ci
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Choose trace backend
+        run: |
+          if [ -n "$APPLICATIONINSIGHTS_CONNECTION_STRING" ]; then
+            echo "TRACE_BACKEND=azure" >> "$GITHUB_ENV"
+          else
+            echo "TRACE_BACKEND=console" >> "$GITHUB_ENV"
+          fi
+      - name: Run agent
+        env:
+          QUESTION: ${{ github.event.inputs.question || 'What is the weather in Tokyo?' }}
+        run: python run_agent.py "$QUESTION"
+      - name: Run evals
+        run: python -m evals.run_evals
+      - name: Upload eval results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results.json
+          if-no-files-found: ignore

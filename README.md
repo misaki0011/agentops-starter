@@ -1,0 +1,148 @@
+# AgentOps Starter (local first, Azure-ready)
+
+A small agent plus the three core AgentOps pieces: **tracing**, **evaluation** and
+**monitoring**. It runs entirely on your laptop. Moving to Azure means changing
+`.env` only; the code stays the same.
+
+```
+            ┌───────────── your code (never changes) ─────────────┐
+ question → │ agent loop → model call → tool call → model → answer │
+            └──────────────┬───────────────────────────────────────┘
+                           │ OpenTelemetry spans (GenAI semantic conventions)
+          TRACE_BACKEND=   ▼
+   console ── terminal     otlp ── Phoenix / Langfuse     azure ── Application Insights
+                                                                    └─ Foundry "Tracing" view
+```
+
+## Why it's Azure-compatible
+
+| Layer | Local | Azure | What makes the switch free |
+|---|---|---|---|
+| Model | `mock`, OpenAI, Ollama | Azure OpenAI / Foundry deployment | OpenAI SDK + Azure's `/openai/v1/` endpoint |
+| Traces | Phoenix (OTLP) | Application Insights → Foundry | OpenTelemetry + GenAI semantic conventions |
+| Evals | `azure-ai-evaluation` locally | same SDK, results uploaded to Foundry | set `AZURE_AI_PROJECT_ENDPOINT` |
+
+## Stage 1: Local
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env              # starts with MODEL_PROVIDER=mock (no key needed)
+
+docker compose up -d              # Phoenix trace viewer → http://localhost:6006
+python run_agent.py "What's the weather in Tokyo?"
+python run_agent.py "What is 12 * (3 + 4)?"
+```
+
+Open http://localhost:6006 to see each run as a tree:
+
+```
+invoke_agent weather-math-agent
+├── chat gpt-4o-mini
+├── execute_tool get_weather
+└── chat gpt-4o-mini
+```
+
+No Docker? Set `TRACE_BACKEND=console` to print the spans in the terminal.
+
+Next, switch to a real model (`MODEL_PROVIDER=openai` or `ollama`) and run the evals:
+
+```bash
+python -m evals.run_evals
+```
+
+This runs every question in `evals/dataset.jsonl` through the agent and scores it
+with an LLM judge on **intent resolution**, **task adherence** and
+**tool call accuracy**.
+
+### Exercises (where the learning happens)
+1. **Break a tool.** Make `get_weather` raise an error. Find the red span in Phoenix.
+2. **Break the prompt.** Change `SYSTEM_PROMPT` so it never uses tools, then rerun
+   the evals and watch `tool_call_accuracy` drop. That before/after comparison is
+   the core loop of AgentOps.
+3. **Add a tool** (e.g. currency conversion) and test cases for it in the dataset.
+4. **Find the cost.** Use the token counts on the `chat` spans to work out cost per run.
+5. **Add an infinite loop guard test.** Make the model keep calling tools and see
+   the `MAX_STEPS` error recorded on the agent span.
+
+## Stage 2: Azure
+
+1. In the Foundry portal, create a project and **deploy a model** (e.g. `gpt-4o-mini`).
+2. In the project go to **Tracing** and connect (or create) an **Application
+   Insights** resource. Copy its connection string.
+3. Update `.env`:
+
+```ini
+MODEL_PROVIDER=azure
+MODEL_NAME=<your deployment name>
+AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com
+AZURE_OPENAI_API_KEY=<key>      # or leave empty and run `az login` (Entra ID)
+
+TRACE_BACKEND=azure
+APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=...
+
+AZURE_AI_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>
+```
+
+4. Run the same commands. Traces now appear in **Foundry → Tracing** and in
+   **Application Insights**. Eval results appear under **Foundry → Evaluation**
+   (the script prints the link).
+
+To send traces to **both** Phoenix and Azure while you compare them, run an
+OpenTelemetry Collector with two exporters and point `otlp` at it.
+
+## Running in the cloud with GitHub Actions
+
+`.github/workflows/agentops.yml` runs automatically on every push, and you can
+start it by hand from the **Actions** tab (**AgentOps → Run workflow**, with your
+own question).
+
+- **smoke-test** always runs. It uses the fake model and prints the traces in
+  the job log, so it needs no keys.
+- **real-model** runs only after you configure a model. It runs the agent and the
+  evals, sends traces to Azure if you've set a connection string, and saves
+  `results.json` as a downloadable artifact on the run page.
+
+To turn on **real-model**, go to **Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `MODEL_PROVIDER` | `openai` or `azure` |
+| Variable | `MODEL_NAME` | model name, or your Azure deployment name |
+| Secret | `OPENAI_API_KEY` | if using OpenAI |
+| Secret | `AZURE_OPENAI_ENDPOINT` | if using Azure |
+| Secret | `AZURE_OPENAI_API_KEY` | if using Azure |
+| Secret | `APPLICATIONINSIGHTS_CONNECTION_STRING` | optional; traces go to Azure / Foundry |
+
+Never put keys in `.env` files that you commit. `.env` is in `.gitignore`.
+
+To run the evals every night, uncomment the `schedule:` lines in the workflow.
+
+## Stage 3: Production ideas
+- **Continuous evaluation**: score a sample of real traffic, not just the test set
+  (Foundry offers this for agents it knows about).
+- **Alerts**: in Azure Monitor, alert on error rate, p95 latency, tokens per run.
+- **Feedback loop**: copy bad production runs into `dataset.jsonl` as new test cases.
+- **CI gate**: run `evals/run_evals.py` in your pipeline and fail if scores drop.
+- **Host the agent**: Foundry Agent Service or Azure Container Apps. The tracing
+  code moves with it.
+
+## Files
+
+```
+agent/agent.py        agent loop + manual spans (invoke_agent, execute_tool)
+agent/tools.py        mock tools + their JSON schemas
+agentops/llm.py       model client factory (mock / openai / ollama / azure)
+agentops/telemetry.py tracing backend switch (console / otlp / azure)
+evals/run_evals.py    batch evaluation with azure-ai-evaluation
+evals/dataset.jsonl   test questions
+run_agent.py          CLI entry point
+docker-compose.yml    Phoenix for local traces
+```
+
+## Notes
+- `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` records prompts and
+  answers in traces. Turn it off for sensitive data.
+- The agent evaluators in `azure-ai-evaluation` are marked *experimental*. Their
+  names and input formats may change between SDK versions.
+- The evals need a real judge model; they won't run with `MODEL_PROVIDER=mock`.

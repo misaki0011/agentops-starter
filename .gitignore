@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+evals/results.json
+evals/_dataset_with_tools.jsonl
