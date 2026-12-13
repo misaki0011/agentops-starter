@@ -20,7 +20,9 @@ Plan: develop locally first, then move to Microsoft Foundry / Azure without code
 
 ## Status / next steps
 - Done: agent + tools, tracing switch, evals, GitHub Actions (smoke-test + real-model jobs).
-- CI's real-model job uses GitHub Models (free) via the built-in GITHUB_TOKEN
-  (`MODEL_PROVIDER=github`); bare model names get an `openai/` prefix there.
+- CI's real-model job runs free with `MODEL_PROVIDER=ollama`: it installs Ollama on the
+  runner and pulls `qwen2.5:3b` (default when MODEL_NAME is empty or `gpt-*`), cached.
+- `MODEL_PROVIDER=github` (GitHub Models) is wired up, but in testing the endpoint
+  replied with a plain-text `OK` placeholder to every request, so it isn't usable now.
 - Next ideas: deploy to Azure Container Apps from Actions, alerts in Azure Monitor,
   continuous evaluation of production traces, nightly eval schedule.

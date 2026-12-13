@@ -105,18 +105,24 @@ own question).
   evals, sends traces to Azure if you've set a connection string, and saves
   `results.json` as a downloadable artifact on the run page.
 
-### Free: GitHub Models
+### Free: Ollama on the runner
 
-The simplest setup costs nothing and needs no key. In **Settings → Secrets and
-variables → Actions → Variables**, add:
+Costs nothing and needs no key or account: the job installs [Ollama](https://ollama.com)
+on the GitHub runner and runs a small open model there. In **Settings → Secrets and
+variables → Actions → Variables**, set:
 
 | Name | Value |
 |---|---|
-| `MODEL_PROVIDER` | `github` |
-| `MODEL_NAME` | `gpt-4o-mini` (sent as `openai/gpt-4o-mini`) |
+| `MODEL_PROVIDER` | `ollama` |
+| `MODEL_NAME` | optional; an Ollama model with tool calling, e.g. `qwen2.5:3b` (the default when empty or a `gpt-*` name) |
 
-The workflow then calls GitHub Models with its own built-in token. The free tier is
-rate-limited (requests per minute and per day), which is plenty for this dataset.
+Trade-offs: the runner has no GPU, so a run takes several minutes (the model download
+is cached after the first run), and a 3B model is weaker at tool calls and at judging
+than gpt-4o-mini, so expect noisier eval scores. Comparing models is a good exercise.
+
+`MODEL_PROVIDER=github` (GitHub Models with the built-in token) is also wired up, but
+when tested from Actions the service answered every request with a placeholder `OK`
+instead of a model reply, so it isn't usable right now.
 
 ### Paid: OpenAI or Azure
 
@@ -124,7 +130,7 @@ Go to **Settings → Secrets and variables → Actions**:
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `MODEL_PROVIDER` | `openai` or `azure` (or `github`, above) |
+| Variable | `MODEL_PROVIDER` | `openai` or `azure` (or `ollama`, above) |
 | Variable | `MODEL_NAME` | model name, or your Azure deployment name |
 | Secret | `OPENAI_API_KEY` | if using OpenAI |
 | Secret | `AZURE_OPENAI_ENDPOINT` | if using Azure |
