@@ -87,7 +87,13 @@ def run_agent(question: str, conversation_id: str | None = None) -> dict:
 def _chat(client, model, messages):
     if not getattr(client, "is_mock", False):
         # Real SDK call: OpenAIInstrumentor creates the "chat" span for us.
-        return client.chat.completions.create(model=model, messages=messages, tools=OPENAI_TOOLS)
+        resp = client.chat.completions.create(model=model, messages=messages, tools=OPENAI_TOOLS)
+        if isinstance(resp, str):
+            # The SDK hands back raw text when the endpoint doesn't reply with JSON
+            # (wrong URL, proxy or login page...). Fail with what it actually said.
+            raise RuntimeError(f"Model endpoint {client.base_url} returned non-JSON "
+                               f"for model {model!r}: {resp[:500]!r}")
+        return resp
 
     # The mock isn't the real SDK, so emit the equivalent span by hand.
     with tracer.start_as_current_span(f"chat {model}") as span:
