@@ -1,6 +1,6 @@
 """Run the agent over a test set and score it with Azure AI Evaluation SDK.
 
-Works locally with any judge model (OpenAI, Ollama, Azure). If
+Works locally with any judge model (GitHub Models, OpenAI, Ollama, Azure). If
 AZURE_AI_PROJECT_ENDPOINT is set, results are also uploaded to your
 Foundry project so you can browse them in the portal.
 
@@ -28,6 +28,7 @@ from azure.ai.evaluation import (  # noqa: E402
 )
 
 from agent.agent import run_agent  # noqa: E402
+from agentops.llm import github_models_endpoint  # noqa: E402
 from agent.tools import TOOL_DEFINITIONS  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -37,6 +38,11 @@ def judge_model_config() -> dict:
     """The LLM-as-judge. Same provider switch as the agent."""
     provider = os.getenv("MODEL_PROVIDER", "mock").lower()
     model = os.getenv("JUDGE_MODEL_NAME", os.getenv("MODEL_NAME", "gpt-4o-mini"))
+    if provider == "github":
+        if "/" not in model:
+            model = f"openai/{model}"  # GitHub Models IDs are "<publisher>/<model>"
+        return {"type": "openai", "model": model, "api_key": os.environ["GITHUB_TOKEN"],
+                "base_url": github_models_endpoint()}
     if provider == "azure":
         return {"type": "azure_openai",
                 "azure_endpoint": os.environ["AZURE_OPENAI_ENDPOINT"],
@@ -48,7 +54,7 @@ def judge_model_config() -> dict:
                 "base_url": os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")}
     if provider == "openai":
         return {"type": "openai", "model": model, "api_key": os.environ["OPENAI_API_KEY"]}
-    raise SystemExit("Set MODEL_PROVIDER to openai, ollama or azure to run evals "
+    raise SystemExit("Set MODEL_PROVIDER to github, openai, ollama or azure to run evals "
                      "(the judge must be a real model).")
 
 

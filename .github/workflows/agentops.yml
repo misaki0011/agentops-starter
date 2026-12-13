@@ -38,9 +38,13 @@ jobs:
     needs: smoke-test
     runs-on: ubuntu-latest
     if: vars.MODEL_PROVIDER != '' && vars.MODEL_PROVIDER != 'mock'
+    permissions:
+      contents: read
+      models: read            # lets GITHUB_TOKEN call GitHub Models (free tier)
     env:
-      MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER }}          # openai or azure
+      MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER }}          # github, openai or azure
       MODEL_NAME: ${{ vars.MODEL_NAME }}                  # model / deployment name
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}           # used when MODEL_PROVIDER=github
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
       AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}

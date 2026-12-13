@@ -1,5 +1,5 @@
 """Model client factory. Every provider is reached through the OpenAI SDK,
-so the agent code is identical for OpenAI, Ollama and Azure/Foundry."""
+so the agent code is identical for GitHub Models, OpenAI, Ollama and Azure/Foundry."""
 import json
 import os
 from types import SimpleNamespace
@@ -20,6 +20,13 @@ def get_client():
         return OpenAI(base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1"),
                       api_key="ollama")
 
+    if provider == "github":
+        # GitHub Models: free, rate-limited, OpenAI-compatible. In Actions the
+        # built-in GITHUB_TOKEN works (job needs `permissions: models: read`);
+        # locally use a personal access token with the "Models" permission.
+        return OpenAI(base_url=github_models_endpoint(), api_key=os.environ["GITHUB_TOKEN"],
+                      max_retries=5)  # free tier rate-limits; back off and retry
+
     if provider == "azure":
         # Azure OpenAI "v1" endpoint: plain OpenAI client, model=<deployment name>
         base_url = os.environ["AZURE_OPENAI_ENDPOINT"].rstrip("/") + "/openai/v1/"
@@ -38,7 +45,15 @@ def get_client():
 
 
 def model_name() -> str:
-    return os.getenv("MODEL_NAME", "gpt-4o-mini")
+    name = os.getenv("MODEL_NAME", "gpt-4o-mini")
+    # GitHub Models IDs are "<publisher>/<model>", e.g. "openai/gpt-4o-mini".
+    if os.getenv("MODEL_PROVIDER", "mock").lower() == "github" and "/" not in name:
+        name = f"openai/{name}"
+    return name
+
+
+def github_models_endpoint() -> str:
+    return os.getenv("GITHUB_MODELS_ENDPOINT", "https://models.github.ai/inference")
 
 
 # ---------------------------------------------------------------------------

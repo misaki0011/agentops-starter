@@ -18,7 +18,7 @@ A small agent plus the three core AgentOps pieces: **tracing**, **evaluation** a
 
 | Layer | Local | Azure | What makes the switch free |
 |---|---|---|---|
-| Model | `mock`, OpenAI, Ollama | Azure OpenAI / Foundry deployment | OpenAI SDK + Azure's `/openai/v1/` endpoint |
+| Model | `mock`, GitHub Models, OpenAI, Ollama | Azure OpenAI / Foundry deployment | OpenAI SDK + Azure's `/openai/v1/` endpoint |
 | Traces | Phoenix (OTLP) | Application Insights → Foundry | OpenTelemetry + GenAI semantic conventions |
 | Evals | `azure-ai-evaluation` locally | same SDK, results uploaded to Foundry | set `AZURE_AI_PROJECT_ENDPOINT` |
 
@@ -45,7 +45,9 @@ invoke_agent weather-math-agent
 
 No Docker? Set `TRACE_BACKEND=console` to print the spans in the terminal.
 
-Next, switch to a real model (`MODEL_PROVIDER=openai` or `ollama`) and run the evals:
+Next, switch to a real model (`MODEL_PROVIDER=github`, `openai` or `ollama`) and run the evals.
+`github` is free: it uses [GitHub Models](https://docs.github.com/en/github-models) with a
+personal access token that has the **Models** permission, set as `GITHUB_TOKEN` in `.env`.
 
 ```bash
 python -m evals.run_evals
@@ -103,11 +105,26 @@ own question).
   evals, sends traces to Azure if you've set a connection string, and saves
   `results.json` as a downloadable artifact on the run page.
 
-To turn on **real-model**, go to **Settings → Secrets and variables → Actions**:
+### Free: GitHub Models
+
+The simplest setup costs nothing and needs no key. In **Settings → Secrets and
+variables → Actions → Variables**, add:
+
+| Name | Value |
+|---|---|
+| `MODEL_PROVIDER` | `github` |
+| `MODEL_NAME` | `gpt-4o-mini` (sent as `openai/gpt-4o-mini`) |
+
+The workflow then calls GitHub Models with its own built-in token. The free tier is
+rate-limited (requests per minute and per day), which is plenty for this dataset.
+
+### Paid: OpenAI or Azure
+
+Go to **Settings → Secrets and variables → Actions**:
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `MODEL_PROVIDER` | `openai` or `azure` |
+| Variable | `MODEL_PROVIDER` | `openai` or `azure` (or `github`, above) |
 | Variable | `MODEL_NAME` | model name, or your Azure deployment name |
 | Secret | `OPENAI_API_KEY` | if using OpenAI |
 | Secret | `AZURE_OPENAI_ENDPOINT` | if using Azure |
@@ -132,7 +149,7 @@ To run the evals every night, uncomment the `schedule:` lines in the workflow.
 ```
 agent/agent.py        agent loop + manual spans (invoke_agent, execute_tool)
 agent/tools.py        mock tools + their JSON schemas
-agentops/llm.py       model client factory (mock / openai / ollama / azure)
+agentops/llm.py       model client factory (mock / github / openai / ollama / azure)
 agentops/telemetry.py tracing backend switch (console / otlp / azure)
 evals/run_evals.py    batch evaluation with azure-ai-evaluation
 evals/dataset.jsonl   test questions
