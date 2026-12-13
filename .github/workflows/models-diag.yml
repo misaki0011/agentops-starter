@@ -1,0 +1,32 @@
+name: Models diagnostic (temporary)
+on:
+  push:
+    branches: [claude/epic-faraday-t88d2i]
+permissions:
+  contents: read
+  models: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe GitHub Models endpoints
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY='{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say hi"}]}'
+          probe() {  # $1 label, $2 method, $3 url, rest: extra curl args
+            label=$1; method=$2; url=$3; shift 3
+            echo "===== $label: $method $url"
+            curl -sS -X "$method" "$url" -H "Authorization: Bearer $GH_TOKEN" "$@" \
+              -o body.txt -D headers.txt -w 'status=%{http_code} redirects=%{num_redirects} final=%{url_effective}\n' --max-time 60 || true
+            grep -iE '^(HTTP|content-type|location|x-github-request-id|x-ratelimit)' headers.txt || true
+            echo "--- body (first 400 bytes):"; head -c 400 body.txt; echo
+          }
+          probe "chat, minimal headers" POST https://models.github.ai/inference/chat/completions \
+            -H 'Content-Type: application/json' -d "$BODY"
+          probe "chat, documented headers" POST https://models.github.ai/inference/chat/completions \
+            -H 'Content-Type: application/json' -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' -d "$BODY"
+          probe "catalog" GET https://models.github.ai/catalog/models -H 'Accept: application/vnd.github+json'
+          probe "legacy azure endpoint" POST https://models.inference.ai.azure.com/chat/completions \
+            -H 'Content-Type: application/json' -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Say hi"}]}'
