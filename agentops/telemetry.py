@@ -65,8 +65,12 @@ def setup_tracing() -> None:
         from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
 
         OpenAIInstrumentor().instrument()
-    except ImportError:
-        pass
+    except ImportError as e:
+        # Don't fail the run, but say so: without it, traces have no "chat" spans or tokens.
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "OpenAI instrumentation unavailable, model calls won't be traced: %s", e)
 
     _configured = True
 
