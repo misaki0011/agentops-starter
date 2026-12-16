@@ -1,0 +1,38 @@
+[
+ {
+  "id": "49701709812",
+  "time": "2026-12-16T02:41:50+00:00",
+  "commit": "a48ac2b",
+  "commit_message": "Add AgentOps dashboard on GitHub Pages",
+  "note": "Baseline: qwen2.5:3b, original prompt",
+  "provider": "ollama",
+  "model": "qwen2.5:3b",
+  "run_url": "https://github.com/misaki0011/agentops-starter/actions/runs/49701709812",
+  "evaluators": [
+   "intent_resolution",
+   "task_adherence",
+   "tool_call_accuracy"
+  ],
+  "metrics": {
+   "intent_resolution": {
+    "mean": 3.6,
+    "pass_rate": 0.8
+   },
+   "task_adherence": {
+    "mean": 1.0,
+    "pass_rate": 1.0
+   },
+   "tool_call_accuracy": {
+    "mean": 4.2,
+    "pass_rate": 1.0
+   }
+  },
+  "totals": {
+   "questions": 5,
+   "tool_calls": 5,
+   "errors": 0,
+   "avg_dur_ms": 15312,
+   "avg_tokens": 0
+  }
+ }
+]
