@@ -93,6 +93,42 @@ AZURE_AI_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/
 To send traces to **both** Phoenix and Azure while you compare them, run an
 OpenTelemetry Collector with two exporters and point `otlp` at it.
 
+## Dashboard: watch the agent improve
+
+Every eval run from GitHub Actions is added to a web dashboard on GitHub Pages:
+`https://<owner>.github.io/<repo>/` (for this repo,
+https://misaki0011.github.io/agentops-starter/). It shows:
+
+- **Pass rate and average score** per evaluator over time, one point per run,
+  labelled with what changed (the run's note or commit message) and the model.
+- **Runs table** with scores, time and tokens per question, and a link to the Actions log.
+- **Run details**: each test question with the agent's answer, its tool calls, every
+  score with the judge's reasoning, and the trace as a timeline (model calls, tool
+  calls, time and tokens per step).
+
+**One-time setup:** after the first eval run has finished (it creates the `gh-pages`
+branch), go to **Settings → Pages**, choose **Deploy from a branch**, branch
+**gh-pages**, folder **/ (root)**, and save. The page appears a minute later.
+
+**The loop:** change something (prompt, tool, model) → push → **Actions → AgentOps →
+Run workflow**, optionally with a note such as "stricter prompt" → compare the new
+point with the previous ones, then open the failing questions to see why.
+
+How it works: during the evals `TRACE_FILE` saves every span to `evals/spans.jsonl`;
+`dashboard/build_run.py` joins those traces with `evals/results.json` into one run
+record; the `publish-dashboard` job adds it to the history on the `gh-pages` branch
+with `dashboard/publish.py`. The page (`dashboard/index.html`) is a single static file.
+
+To try it locally after `TRACE_FILE=evals/spans.jsonl python -m evals.run_evals`:
+
+```bash
+python dashboard/build_run.py && python dashboard/publish.py --site _site
+python -m http.server -d _site 8000     # open http://localhost:8000
+```
+
+The dashboard is public with the repository: it contains the test questions, answers,
+scores and traces, so keep secrets and private data out of the dataset.
+
 ## Running in the cloud with GitHub Actions
 
 `.github/workflows/agentops.yml` runs automatically on every push, and you can
@@ -101,9 +137,11 @@ own question).
 
 - **smoke-test** always runs. It uses the fake model and prints the traces in
   the job log, so it needs no keys.
-- **real-model** runs only after you configure a model. It runs the agent and the
-  evals, sends traces to Azure if you've set a connection string, and saves
-  `results.json` as a downloadable artifact on the run page.
+- **real-model** runs when you start the workflow by hand (or on the schedule), and
+  only after you configure a model. It runs the agent and the evals, sends traces to
+  Azure if you've set a connection string, and saves `results.json`, the dashboard
+  record and the traces as a downloadable artifact on the run page.
+- **publish-dashboard** adds that run to the dashboard (see above).
 
 ### Free: Ollama on the runner
 
@@ -159,6 +197,9 @@ agentops/llm.py       model client factory (mock / github / openai / ollama / az
 agentops/telemetry.py tracing backend switch (console / otlp / azure)
 evals/run_evals.py    batch evaluation with azure-ai-evaluation
 evals/dataset.jsonl   test questions
+dashboard/index.html  dashboard page (GitHub Pages, gh-pages branch)
+dashboard/build_run.py  joins eval results + traces into one run record
+dashboard/publish.py  adds a run record to the dashboard site
 run_agent.py          CLI entry point
 docker-compose.yml    Phoenix for local traces
 ```

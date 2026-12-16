@@ -17,6 +17,8 @@ Plan: develop locally first, then move to Microsoft Foundry / Azure without code
 - Run: `MODEL_PROVIDER=mock TRACE_BACKEND=console python run_agent.py "What's the weather in Tokyo?"`
 - Evals (needs a real judge model): `python -m evals.run_evals`
 - Local trace UI: `docker compose up -d` then http://localhost:6006
+- Dashboard locally: `python dashboard/build_run.py && python dashboard/publish.py --site _site`,
+  then `python -m http.server -d _site 8000`
 
 ## Status / next steps
 - Done: agent + tools, tracing switch, evals, GitHub Actions (smoke-test + real-model jobs).
@@ -24,5 +26,9 @@ Plan: develop locally first, then move to Microsoft Foundry / Azure without code
   runner and pulls `qwen2.5:3b` (default when MODEL_NAME is empty or `gpt-*`), cached.
 - `MODEL_PROVIDER=github` (GitHub Models) is wired up, but in testing the endpoint
   replied with a plain-text `OK` placeholder to every request, so it isn't usable now.
+- Dashboard (GitHub Pages, `gh-pages` branch): every manual/scheduled eval run on main is
+  published by the `publish-dashboard` job. `TRACE_FILE` saves spans during evals;
+  `dashboard/build_run.py` joins them with results. Push runs only the smoke test.
+  The page is public: insert model/judge text with textContent only, never innerHTML.
 - Next ideas: deploy to Azure Container Apps from Actions, alerts in Azure Monitor,
-  continuous evaluation of production traces, nightly eval schedule.
+  continuous evaluation of production traces, nightly eval schedule, eval quality gate.

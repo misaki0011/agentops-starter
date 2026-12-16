@@ -2,13 +2,22 @@
 
 Your agent code just uses OpenTelemetry. Moving from Phoenix to Azure is a
 config change (TRACE_BACKEND=azure), not a code change.
+
+Optionally TRACE_FILE=<path> also writes every span as one JSON line to a file,
+whatever the backend. The dashboard (dashboard/) is built from that file.
 """
 import os
+import threading
 
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
+from opentelemetry.sdk.trace.export import (
+    BatchSpanProcessor,
+    ConsoleSpanExporter,
+    SpanExporter,
+    SpanExportResult,
+)
 
 _configured = False
 
@@ -44,6 +53,12 @@ def setup_tracing() -> None:
             provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
         trace.set_tracer_provider(provider)
 
+    trace_file = os.getenv("TRACE_FILE")
+    if trace_file:
+        # Added to whichever provider is active (ours, or Azure Monitor's).
+        trace.get_tracer_provider().add_span_processor(
+            BatchSpanProcessor(JsonlFileSpanExporter(trace_file)))
+
     # Auto-create a "chat <model>" span for every OpenAI SDK call
     # (model, tokens, latency, and optionally message content).
     try:
@@ -65,3 +80,20 @@ def shutdown_tracing() -> None:
 
 def capture_content() -> bool:
     return os.getenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false").lower() == "true"
+
+
+class JsonlFileSpanExporter(SpanExporter):
+    """Appends each finished span to a file as one line of JSON."""
+
+    def __init__(self, path: str):
+        self._path = path
+        self._lock = threading.Lock()
+
+    def export(self, spans) -> SpanExportResult:
+        with self._lock, open(self._path, "a", encoding="utf-8") as f:
+            for span in spans:
+                f.write(span.to_json(indent=None) + "\n")
+        return SpanExportResult.SUCCESS
+
+    def shutdown(self) -> None:
+        pass

@@ -61,7 +61,9 @@ def judge_model_config() -> dict:
 def target(query: str) -> dict:
     """Called once per dataset row. Returned keys become ${target.<key>}."""
     out = run_agent(query)
-    return {"response": out["messages"], "final_answer": out["response"]}
+    # conversation_id links each result row to its trace (used by the dashboard).
+    return {"response": out["messages"], "final_answer": out["response"],
+            "conversation_id": out["conversation_id"]}
 
 
 def main():

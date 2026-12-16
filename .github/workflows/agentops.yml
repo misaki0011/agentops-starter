@@ -1,14 +1,20 @@
 name: AgentOps
 
-# Runs on every push / pull request, and on demand from the Actions tab.
+# Every push / pull request: quick smoke test only (a few seconds, mock model).
+# Run by hand (Actions → AgentOps → Run workflow) or on a schedule: the real model
+# runs the evals, and the results are published to the dashboard (GitHub Pages).
 on:
   push:
+    branches-ignore: [gh-pages]   # the dashboard branch
   pull_request:
   workflow_dispatch:
     inputs:
       question:
         description: "Question to ask the agent"
         default: "What's the weather in Tokyo?"
+      note:
+        description: "What changed? (label for this run on the dashboard; default: commit message)"
+        default: ""
   # Uncomment for a nightly eval run (time is UTC; 18:00 UTC = 03:00 JST)
   # schedule:
   #   - cron: "0 18 * * *"
@@ -32,12 +38,15 @@ jobs:
       - name: Run agent (math)
         run: python run_agent.py "What is 12 * (3 + 4)?"
 
-  # 2) Runs only after you add a real model in repo Settings → Secrets and variables → Actions.
-  #    Uses a real model, sends traces to Azure if the connection string is set, and runs evals.
+  # 2) Runs by hand or on schedule, once a real model is set in repo Settings → Secrets and
+  #    variables → Actions. Runs the agent and evals, sends traces to Azure if the connection
+  #    string is set, and saves results + traces for the dashboard.
   real-model:
     needs: smoke-test
     runs-on: ubuntu-latest
-    if: vars.MODEL_PROVIDER != '' && vars.MODEL_PROVIDER != 'mock'
+    if: >-
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.MODEL_PROVIDER != '' && vars.MODEL_PROVIDER != 'mock'
     timeout-minutes: 60        # a small model on the runner's CPU is slow but free
     permissions:
       contents: read
@@ -99,14 +108,67 @@ jobs:
           QUESTION: ${{ github.event.inputs.question || 'What is the weather in Tokyo?' }}
         run: python run_agent.py "$QUESTION"
       - name: Run evals
+        env:
+          TRACE_FILE: evals/spans.jsonl   # also save spans, for the dashboard
         run: python -m evals.run_evals
+      - name: Build dashboard record
+        env:
+          RUN_NOTE: ${{ github.event.inputs.note }}
+        run: |
+          export COMMIT_MESSAGE="$(git log -1 --format=%s)"
+          python dashboard/build_run.py --results evals/results.json \
+            --traces evals/spans.jsonl --out evals/run.json
       - name: Upload eval results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-results
-          path: evals/results.json
+          path: |
+            evals/results.json
+            evals/run.json
+            evals/spans.jsonl
           if-no-files-found: ignore
       - name: Show Ollama server log
         if: failure() && env.MODEL_PROVIDER == 'ollama'
         run: tail -n 50 "$RUNNER_TEMP/ollama.log"
+
+  # 3) Adds the run to the dashboard: commits it to the gh-pages branch, which GitHub Pages
+  #    serves (Settings → Pages → Deploy from a branch → gh-pages). Only for runs on main.
+  publish-dashboard:
+    needs: real-model
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # push to gh-pages
+    concurrency:
+      group: publish-dashboard
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: eval-results
+          path: eval-results
+      - name: Check out gh-pages
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch --depth=1 origin gh-pages
+            git worktree add -B gh-pages site FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages site   # first run: new empty branch
+          fi
+      - name: Add this run to the dashboard
+        run: python dashboard/publish.py --run eval-results/run.json --site site
+      - name: Push gh-pages
+        run: |
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Dashboard: add run ${{ github.run_id }}"
+          git push origin gh-pages
+          echo "### Dashboard updated" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/?run=${{ github.run_id }}" >> "$GITHUB_STEP_SUMMARY"
