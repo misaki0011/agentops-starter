@@ -34,5 +34,41 @@
    "avg_dur_ms": 15312,
    "avg_tokens": 0
   }
+ },
+ {
+  "id": "49704001828",
+  "time": "2026-12-16T02:56:33+00:00",
+  "commit": "52420cd",
+  "commit_message": "Fix missing model-call spans: pin opentelemetry-util-genai below 1.0",
+  "note": "Fix tracing: model calls and tokens now recorded",
+  "provider": "ollama",
+  "model": "qwen2.5:3b",
+  "run_url": "https://github.com/misaki0011/agentops-starter/actions/runs/49704001828",
+  "evaluators": [
+   "intent_resolution",
+   "task_adherence",
+   "tool_call_accuracy"
+  ],
+  "metrics": {
+   "intent_resolution": {
+    "mean": 2.0,
+    "pass_rate": 0.4
+   },
+   "task_adherence": {
+    "mean": 1.0,
+    "pass_rate": 1.0
+   },
+   "tool_call_accuracy": {
+    "mean": 4.2,
+    "pass_rate": 1.0
+   }
+  },
+  "totals": {
+   "questions": 5,
+   "tool_calls": 5,
+   "errors": 0,
+   "avg_dur_ms": 15248,
+   "avg_tokens": 496
+  }
  }
 ]
