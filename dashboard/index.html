@@ -135,6 +135,8 @@ const num = (v, d = 1) => (v == null ? "–" : Number(v).toFixed(d));
 const dur = (ms) => (ms == null ? "–" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 const when = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const change = (r) => r.note || r.commit_message || r.commit || "";
+// Runs recorded before judge_model existed were judged by the agent model itself.
+const judge = (r) => r.judge_model || r.model || "?";
 const repoUrl = (r) => (r.run_url ? r.run_url.split("/actions/")[0] : "");
 // 1–5 scale unless every value fits in 0–1.
 const scaleOf = (vals) => (vals.every((v) => v == null || v <= 1) ? [0, 1] : [1, 5]);
@@ -162,7 +164,7 @@ async function load() {
 function render() {
   const last = RUNS[RUNS.length - 1], prev = RUNS[RUNS.length - 2];
   const sub = document.getElementById("sub");
-  sub.textContent = `${RUNS.length} eval run${RUNS.length === 1 ? "" : "s"} · last run ${when(last.time)} · model ${last.model || "?"}`;
+  sub.textContent = `${RUNS.length} eval run${RUNS.length === 1 ? "" : "s"} · last run ${when(last.time)} · model ${last.model || "?"}, judge ${judge(last)}`;
   if (repoUrl(last)) sub.append(" · ", h("a", { href: repoUrl(last) }, "repository"));
 
   const app = document.getElementById("app");
@@ -260,7 +262,7 @@ function lineChart({ key, only, domain, height, fmt, ticks, seriesIndex }) {
 function showTip(ev, run, vals, fmt) {
   const tip = document.getElementById("tip");
   tip.replaceChildren(h("b", {}, change(run)),
-    h("div", { style: "color:var(--muted);margin-bottom:4px" }, `Run #${RUNS.indexOf(run) + 1} · ${when(run.time)} · ${run.model || "?"}`),
+    h("div", { style: "color:var(--muted);margin-bottom:4px" }, `Run #${RUNS.indexOf(run) + 1} · ${when(run.time)} · ${run.model || "?"}, judge ${judge(run)}`),
     ...vals.map(([e, ci, v]) => h("div", { class: "row" },
       h("span", { class: "swatch", style: `background:${color(ci)}` }), `${label(e)}: ${fmt(v)}`)));
   tip.style.display = "block";
@@ -274,11 +276,12 @@ function showTip(ev, run, vals, fmt) {
 function hideTip() { document.getElementById("tip").style.display = "none"; }
 
 function runsTable() {
-  const head = h("tr", {}, h("th", {}, "Run"), h("th", {}, "Change"), h("th", {}, "Model"),
+  const head = h("tr", {}, h("th", {}, "Run"), h("th", {}, "Change"), h("th", {}, "Model / judge"),
     EVALS.map((ev) => h("th", { class: "num" }, label(ev))),
     h("th", { class: "num" }, "Time / q"), h("th", { class: "num" }, "Tokens / q"), h("th", {}, "Log"));
   const rows = [...RUNS].reverse().map((r) => h("tr", { "data-id": r.id, onclick: () => selectRun(r.id, true) },
-    h("td", {}, `#${RUNS.indexOf(r) + 1} · ${when(r.time)}`), h("td", { class: "change" }, change(r)), h("td", {}, r.model || "–"),
+    h("td", {}, `#${RUNS.indexOf(r) + 1} · ${when(r.time)}`), h("td", { class: "change" }, change(r)),
+    h("td", {}, r.model || "–", h("div", { style: "color:var(--muted);font-size:12.5px" }, `judge ${judge(r)}`)),
     EVALS.map((ev) => h("td", { class: "num" }, `${pct(r.metrics?.[ev]?.pass_rate)} (${num(r.metrics?.[ev]?.mean)})`)),
     h("td", { class: "num" }, dur(r.totals?.avg_dur_ms)), h("td", { class: "num" }, r.totals?.avg_tokens ?? "–"),
     h("td", {}, r.run_url ? h("a", { href: r.run_url, onclick: (e) => e.stopPropagation() }, "Actions") : "–")));
@@ -310,7 +313,7 @@ async function selectRun(id, push) {
   box.replaceChildren(
     h("h2", {}, `Run #${RUNS.findIndex((r) => r.id === run.id) + 1}: ${change(run)}`),
     h("p", { class: "meta" },
-      `${when(run.time)} · model ${run.model || "?"} (${run.provider || "?"}) · commit `,
+      `${when(run.time)} · model ${run.model || "?"} (${run.provider || "?"}) · judge ${judge(run)} · commit `,
       repo && run.commit ? h("a", { href: `${repo}/commit/${run.commit}` }, run.commit) : run.commit || "?",
       run.run_url ? [" · ", h("a", { href: run.run_url }, "Actions log")] : null),
     h("div", { class: "toolbar" }, h("label", {},

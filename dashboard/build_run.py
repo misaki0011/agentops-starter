@@ -8,7 +8,7 @@ its answer, tool calls, scores (with the judge's reasons) and its trace.
         --traces evals/spans.jsonl --out evals/run.json
 
 Run metadata comes from env vars when present (set by GitHub Actions):
-GITHUB_SHA, COMMIT_MESSAGE, RUN_NOTE, MODEL_PROVIDER, MODEL_NAME,
+GITHUB_SHA, COMMIT_MESSAGE, RUN_NOTE, MODEL_PROVIDER, MODEL_NAME, JUDGE_MODEL_NAME,
 GITHUB_RUN_ID, GITHUB_SERVER_URL, GITHUB_REPOSITORY.
 """
 import argparse
@@ -172,6 +172,7 @@ def build(results_path: str, traces_path: str) -> dict:
         "note": os.getenv("RUN_NOTE") or "",
         "provider": os.getenv("MODEL_PROVIDER", ""),
         "model": os.getenv("MODEL_NAME", ""),
+        "judge_model": os.getenv("JUDGE_MODEL_NAME") or os.getenv("MODEL_NAME", ""),
         "run_url": f"{server}/{repo}/actions/runs/{run_id}" if server and repo and run_id else "",
         "evaluators": evaluators,
         "metrics": summary,

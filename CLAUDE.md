@@ -24,6 +24,8 @@ Plan: develop locally first, then move to Microsoft Foundry / Azure without code
 - Done: agent + tools, tracing switch, evals, GitHub Actions (smoke-test + real-model jobs).
 - CI's real-model job runs free with `MODEL_PROVIDER=ollama`: it installs Ollama on the
   runner and pulls `qwen2.5:3b` (default when MODEL_NAME is empty or `gpt-*`), cached.
+  The evals' judge is `JUDGE_MODEL_NAME` (default `qwen2.5:7b` in CI): a 3B judge gave
+  noisy scores (intent resolution 80% → 40% with no agent change).
 - `MODEL_PROVIDER=github` (GitHub Models) is wired up, but in testing the endpoint
   replied with a plain-text `OK` placeholder to every request, so it isn't usable now.
 - Dashboard (GitHub Pages, `gh-pages` branch): every manual/scheduled eval run on main is

@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 
 HERE = Path(__file__).parent
-SUMMARY_KEYS = ["id", "time", "commit", "commit_message", "note", "provider", "model",
+SUMMARY_KEYS = ["id", "time", "commit", "commit_message", "note", "provider", "model", "judge_model",
                 "run_url", "evaluators", "metrics", "totals"]
 
 

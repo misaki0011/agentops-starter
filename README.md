@@ -153,10 +153,14 @@ variables → Actions → Variables**, set:
 |---|---|
 | `MODEL_PROVIDER` | `ollama` |
 | `MODEL_NAME` | optional; an Ollama model with tool calling, e.g. `qwen2.5:3b` (the default when empty or a `gpt-*` name) |
+| `JUDGE_MODEL_NAME` | optional; the model that grades the answers in the evals (default `qwen2.5:7b`) |
 
 Trade-offs: the runner has no GPU, so a run takes several minutes (the model download
-is cached after the first run), and a 3B model is weaker at tool calls and at judging
-than gpt-4o-mini, so expect noisier eval scores. Comparing models is a good exercise.
+is cached after the first run), and a 3B model is weaker at tool calls than gpt-4o-mini.
+The judge is a bigger model than the agent on purpose: with `qwen2.5:3b` judging itself,
+intent resolution swung from 80% to 40% between two runs with no agent change, failing
+correct answers. Check how stable scores are (run twice without changes) before trusting
+a difference. Comparing models is a good exercise.
 
 `MODEL_PROVIDER=github` (GitHub Models with the built-in token) is also wired up, but
 when tested from Actions the service answered every request with a placeholder `OK`

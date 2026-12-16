@@ -47,13 +47,14 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
       vars.MODEL_PROVIDER != '' && vars.MODEL_PROVIDER != 'mock'
-    timeout-minutes: 60        # a small model on the runner's CPU is slow but free
+    timeout-minutes: 90        # small models on the runner's CPU are slow but free
     permissions:
       contents: read
       models: read            # lets GITHUB_TOKEN call GitHub Models (free tier)
     env:
       MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER }}          # ollama (free), github, openai or azure
       MODEL_NAME: ${{ vars.MODEL_NAME }}                  # model / deployment name
+      JUDGE_MODEL_NAME: ${{ vars.JUDGE_MODEL_NAME }}      # evals' judge (default: MODEL_NAME)
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}           # used when MODEL_PROVIDER=github
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
@@ -77,21 +78,26 @@ jobs:
           fi
 
       # ---- Free option: run a small open model on the runner with Ollama ----
-      - name: Choose Ollama model
+      - name: Choose Ollama models
         if: env.MODEL_PROVIDER == 'ollama'
         run: |
           # An OpenAI name (e.g. gpt-4o-mini) or no name means: use the default small model.
           if [ -z "$MODEL_NAME" ] || [[ "$MODEL_NAME" == gpt-* ]]; then
             echo "MODEL_NAME=qwen2.5:3b" >> "$GITHUB_ENV"
-            echo "Using default Ollama model qwen2.5:3b (set the MODEL_NAME variable to change it)"
+            echo "Agent model: qwen2.5:3b (default; set the MODEL_NAME variable to change it)"
+          fi
+          # The judge should be stronger than the agent: a 3B judge gave noisy scores.
+          if [ -z "$JUDGE_MODEL_NAME" ] || [[ "$JUDGE_MODEL_NAME" == gpt-* ]]; then
+            echo "JUDGE_MODEL_NAME=qwen2.5:7b" >> "$GITHUB_ENV"
+            echo "Judge model: qwen2.5:7b (default; set the JUDGE_MODEL_NAME variable to change it)"
           fi
           echo "OLLAMA_MODELS=$HOME/.ollama/models" >> "$GITHUB_ENV"
-      - name: Cache Ollama model
+      - name: Cache Ollama models
         if: env.MODEL_PROVIDER == 'ollama'
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
-          key: ollama-${{ env.MODEL_NAME }}
+          key: ollama-${{ env.MODEL_NAME }}-${{ env.JUDGE_MODEL_NAME }}
       - name: Install and start Ollama
         if: env.MODEL_PROVIDER == 'ollama'
         run: |
@@ -102,6 +108,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 1; done
           echo
           ollama pull "$MODEL_NAME"
+          ollama pull "$JUDGE_MODEL_NAME"
           ollama list
       - name: Run agent
         env:
