@@ -70,5 +70,42 @@
    "avg_dur_ms": 15248,
    "avg_tokens": 496
   }
+ },
+ {
+  "id": "49706594022",
+  "time": "2026-12-16T03:28:44+00:00",
+  "commit": "867aab6",
+  "commit_message": "Judge evals with qwen2.5:7b, a stronger model than the agent",
+  "note": "Judge: qwen2.5:7b (agent unchanged)",
+  "provider": "ollama",
+  "model": "qwen2.5:3b",
+  "judge_model": "qwen2.5:7b",
+  "run_url": "https://github.com/misaki0011/agentops-starter/actions/runs/49706594022",
+  "evaluators": [
+   "intent_resolution",
+   "task_adherence",
+   "tool_call_accuracy"
+  ],
+  "metrics": {
+   "intent_resolution": {
+    "mean": 4.2,
+    "pass_rate": 1.0
+   },
+   "task_adherence": {
+    "mean": 1.0,
+    "pass_rate": 1.0
+   },
+   "tool_call_accuracy": {
+    "mean": 5.0,
+    "pass_rate": 1.0
+   }
+  },
+  "totals": {
+   "questions": 5,
+   "tool_calls": 5,
+   "errors": 0,
+   "avg_dur_ms": 15728,
+   "avg_tokens": 496
+  }
  }
 ]
